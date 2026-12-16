@@ -46,3 +46,23 @@ Each entry: the choice, the alternatives, and why.
 - **Choice:** every API call is wrapped in `NodeApiError` (which keeps the HTTP status and the 2Checkout `{error_code, message}` body). Bad input such as an empty Order Reference throws `NodeOperationError`. With "Continue on Fail" on, the item gets `{ error: message }` and the loop goes on.
 - **Alternatives:** re-throw raw errors. That loses the HTTP context in the n8n UI and fails the lint rule `require-node-api-error`.
 - **Why:** this is n8n's standard pattern. The two constructors return an existing error of their own type unchanged, so wrapping twice is safe.
+
+## 2026-12-16 — IPN signature: verify SIGNATURE_SHA2_256 over the raw body, in received order
+
+- **Choice:** the trigger parses the **raw** form body with `URLSearchParams`, which keeps field order and repeated `IPN_PID[]` keys. It then builds `len(value)+value` for every field except `HASH`, `SIGNATURE_SHA2_256` and `SIGNATURE_SHA3_256`, writing an empty value as just `0`. The HMAC-SHA256 of that string, keyed by the secret key, is compared with `timingSafeEqual`. A mismatch returns 400 and the workflow does not start.
+- **Alternatives:** use n8n's parsed body. That is a fallback only, because the order and array handling of a parsed body depend on the parser. Or verify the old MD5 `HASH`, which 2Checkout stopped using for IPN validation in August 2024. Or SHA3-256, which needs `sha3-256` in Node's crypto and gains nothing here.
+- **Why:** the hash covers values in the exact received order. The docs' text says empty values become `0`; their Node and Python samples skip them instead, so I followed the text, which the PHP and Perl samples also do. Lengths are UTF-8 byte lengths (PHP `strlen`). The secret key is the same "Secret Key" as on the Webhooks & API page.
+- **Source:** https://docs.2checkout.com/2checkout-apis/2checkout-apis/webhooks/instant-payment-notification-ipn/calculate-the-ipn-hash-signature.md
+
+## 2026-12-16 — IPN read receipt is sent by the trigger itself, even for filtered IPNs
+
+- **Choice:** after a valid signature, the trigger responds `200 text/html` with `<sig algo="sha256" date="YmdHis">HMAC(IPN_PID[0], IPN_PNAME[0], IPN_DATE, DATE)</sig>`, where DATE is the current UTC time. It writes the response itself (`noWebhookResponse: true`) before the workflow runs.
+- **Alternatives:** respond from a "Respond to Webhook" node. That would make every user build the receipt themselves, and a workflow error would mean 2Checkout retries forever. Or skip the receipt, in which case 2Checkout marks the IPN as failed and keeps retrying.
+- **Why:** delivery confirmation belongs to the trigger, not the user's workflow. IPNs dropped by the "Order Statuses" filter still get a receipt, so 2Checkout doesn't resend them. The unit tests check the receipt against both worked examples in the docs (`ea6f44c3…` and `7efee0c4…`).
+- **Source:** https://docs.2checkout.com/2checkout-apis/2checkout-apis/webhooks/instant-payment-notification-ipn/ipn-read-receipt-response-for-2checkout.md
+
+## 2026-12-16 — Trigger has a GET "setup" webhook and a no-op webhook lifecycle
+
+- **Choice:** two webhooks on the same path: GET returns `200 OK` (2Checkout checks the IPN URL with a GET), and POST handles IPNs. `webhookMethods.checkExists/create/delete` just return `true`.
+- **Alternatives:** POST only, which fails 2Checkout's URL check. Or leave out `webhookMethods`, which fails the lint rule `webhook-lifecycle-complete`.
+- **Why:** 2Checkout has no API for registering an IPN URL; the merchant pastes it into the control panel. The node shows a notice with this instruction.
