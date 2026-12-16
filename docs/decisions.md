@@ -26,3 +26,23 @@ Each entry: the choice, the alternatives, and why.
 - **Choice:** `npm test` runs `node --test test/`. The test file (`test/twoCheckoutAuth.test.mts`) imports the TypeScript helper directly, using Node's built-in type stripping (Node ≥ 22.18).
 - **Alternatives:** Jest or Vitest (as devDependencies).
 - **Why:** this needs zero extra packages, and the package must have no runtime dependencies anyway. The docs give the source string but no expected hash, so the hash in the test was computed independently with `openssl dgst -sha256 -hmac`.
+
+## 2026-12-16 — Programmatic node style, not declarative
+
+- **Choice:** `nodes/TwoCheckout/TwoCheckout.node.ts` has an `execute()` method that calls the API itself, through helpers in `GenericFunctions.ts`.
+- **Alternatives:** a declarative node (`requestDefaults` plus `routing` on each parameter).
+- **Why:** "Return All" has to loop over pages until a short page or the reported `Pagination.Count`. The search response is an `Items` envelope whose shape the docs don't fully specify, so the code accepts a plain array too. The coming Disable/Enable subscription calls need custom error handling. All of this is plain code in a programmatic node, but needs `postReceive` and pagination hooks in a declarative one. The scaffold is also programmatic.
+
+## 2026-12-16 — "Search orders" is the n8n-standard "Get Many" operation
+
+- **Choice:** Order → **Get** (`GET /orders/{OrderReference}/`) and Order → **Get Many** (`GET /orders/`, operation value `getAll`) with "Return All", "Limit" and a Filters collection (Status, ApproveStatus, StartDate, EndDate, ExternalRefNo, PartnerOrders, IncludeTestOrders).
+- **Alternatives:** a custom operation named "Search".
+- **Why:** the n8n UX guidelines and the lint rule `operation-standard-action` expect list operations to be called "Get Many". Users and AI agents know that name. Filter names keep the exact case of the 2Checkout query parameters (e.g. `StartDate`), so the collection maps 1:1 to `qs`. Dates are sent as `Y-m-d`, as the docs require. The docs say that without `StartDate`, 2Checkout returns only the last 7 days.
+- **Page size:** 200 per page for Return All. That is the documented maximum on `/orders/customer/`; the search page itself documents no maximum.
+- **Source:** https://docs.2checkout.com/api-reference/reference/order.md
+
+## 2026-12-16 — Errors: NodeApiError for HTTP failures, Continue on Fail per item
+
+- **Choice:** every API call is wrapped in `NodeApiError` (which keeps the HTTP status and the 2Checkout `{error_code, message}` body). Bad input such as an empty Order Reference throws `NodeOperationError`. With "Continue on Fail" on, the item gets `{ error: message }` and the loop goes on.
+- **Alternatives:** re-throw raw errors. That loses the HTTP context in the n8n UI and fails the lint rule `require-node-api-error`.
+- **Why:** this is n8n's standard pattern. The two constructors return an existing error of their own type unchanged, so wrapping twice is safe.
