@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 — 2026-12-17
+
+- Author name in `package.json` and `LICENSE` set to Muhammad Rizwan Ahmed. No code changes.
+
 ## 0.1.0 — 2026-12-17
 
 First release.

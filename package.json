@@ -1,6 +1,6 @@
 {
 	"name": "n8n-nodes-2checkout",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "n8n community nodes for 2Checkout (Verifone): read orders via the REST API and trigger workflows from IPN webhooks.",
 	"license": "MIT",
 	"homepage": "https://github.com/rkbwp/n8n-nodes-2checkout#readme",
@@ -12,7 +12,7 @@
 		"ipn"
 	],
 	"author": {
-		"name": "Rizwan Khan",
+		"name": "Muhammad Rizwan Ahmed",
 		"email": "rkbwp@outlook.com"
 	},
 	"repository": {
