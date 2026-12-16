@@ -39,7 +39,7 @@
 			"dist/credentials/TwoCheckoutApi.credentials.js"
 		],
 		"nodes": [
-			"dist/nodes/Example/Example.node.js"
+			"dist/nodes/TwoCheckout/TwoCheckout.node.js"
 		]
 	},
 	"devDependencies": {
